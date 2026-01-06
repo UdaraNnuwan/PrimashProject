@@ -12,12 +12,24 @@ export class DevicesController {
   @Post()
   async create(@Req() req: Request, @Body() dto: CreateDeviceDto) {
     const userId = (req.user as { userId: string }).userId;
-    const device = await this.devicesService.createForUser(userId, dto);
+    const device = await this.devicesService.addNotification(userId, dto);
     return {
       _id: device.id,
       userId: device.userId,
-      macAddress: device.macAddress,
-      pushToken: device.pushToken,
+      notification: device.notification,
+      createdAt: device.createdAt,
+    };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('notifications')
+  async addNotification(@Req() req: Request, @Body() dto: CreateDeviceDto) {
+    const userId = (req.user as { userId: string }).userId;
+    const device = await this.devicesService.addNotification(userId, dto);
+    return {
+      _id: device.id,
+      userId: device.userId,
+      notification: device.notification,
       createdAt: device.createdAt,
     };
   }
@@ -27,12 +39,14 @@ export class DevicesController {
   async list(@Req() req: Request) {
     const userId = (req.user as { userId: string }).userId;
     const devices = await this.devicesService.listByUser(userId);
-    return devices.map((device) => ({
-      _id: device.id,
-      userId: device.userId,
-      macAddress: device.macAddress,
-      pushToken: device.pushToken,
-      createdAt: device.createdAt,
-    }));
+    if (!devices) {
+      return [];
+    }
+    return {
+      _id: devices.id,
+      userId: devices.userId,
+      notification: devices.notification,
+      createdAt: devices.createdAt,
+    };
   }
 }

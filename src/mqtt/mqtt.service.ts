@@ -5,7 +5,6 @@ import { DevicesService } from '../devices/devices.service';
 import { PushService } from '../push/push.service';
 
 interface MqttPayload {
-  deviceId?: string;
   macAddress?: string;
   title?: string;
   body?: string;
@@ -70,29 +69,24 @@ export class MqttService implements OnModuleInit, OnModuleDestroy {
     }
 
     const match = topic.match(/^device\/([^/]+)\/events$/);
-    const deviceId = match?.[1] || payload.deviceId;
+    const macAddress = payload.macAddress || match?.[1];
 
-    if (!deviceId) {
+    if (!macAddress) {
       return;
     }
 
-    const device = await this.devicesService.findByDeviceId(deviceId);
-    if (!device) {
-      this.logger.warn(`Unknown deviceId: ${deviceId}`);
+    const found = await this.devicesService.findNotificationByMacAddress(macAddress);
+    if (!found) {
+      this.logger.warn(`Unknown macAddress: ${macAddress}`);
       return;
     }
 
-    if (payload.macAddress && payload.macAddress.toLowerCase() !== device.macAddress) {
-      this.logger.warn(`MAC address mismatch for deviceId ${deviceId}`);
+    if (!found.notification.pushToken) {
+      this.logger.warn(`No push token for macAddress ${macAddress}`);
       return;
     }
 
-    if (!device.pushToken) {
-      this.logger.warn(`No push token for deviceId ${deviceId}`);
-      return;
-    }
-
-    await this.pushService.sendPush(device.pushToken, {
+    await this.pushService.sendPush(found.notification.pushToken, {
       title: payload.title || 'Device Event',
       body: payload.body || 'New device event received',
       data: payload.data,

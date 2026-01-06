@@ -6,17 +6,19 @@ export type DeviceDocument = Device & Document;
 
 @Schema({ timestamps: { createdAt: true, updatedAt: false } })
 export class Device {
-  @Prop({ type: Types.ObjectId, ref: User.name, required: true, index: true })
+  @Prop({ type: Types.ObjectId, ref: User.name, required: true, index: true, unique: true })
   userId!: Types.ObjectId;
 
-  @Prop({ required: true, unique: true, trim: true })
-  deviceId!: string;
-
-  @Prop({ required: true, unique: true, lowercase: true, trim: true })
-  macAddress!: string;
-
-  @Prop({ required: false })
-  pushToken?: string;
+  @Prop({
+    type: [
+      {
+        macAddress: { type: String, required: true, lowercase: true, trim: true },
+        pushToken: { type: String, required: false },
+      },
+    ],
+    default: [],
+  })
+  notification!: { macAddress: string; pushToken?: string }[];
 
   @Prop()
   createdAt!: Date;

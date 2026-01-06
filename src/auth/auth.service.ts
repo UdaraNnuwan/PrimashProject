@@ -5,15 +5,18 @@ import { InjectConnection } from '@nestjs/mongoose';
 import * as bcrypt from 'bcryptjs';
 import { Connection } from 'mongoose';
 import { randomBytes, createHash } from 'crypto';
+import { DevicesService } from '../devices/devices.service';
 import { UsersService } from '../users/users.service';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
 import { RegisterDto } from './dto/register.dto';
+import { LogoutDto } from './dto/logout.dto';
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly usersService: UsersService,
+    private readonly devicesService: DevicesService,
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
     @InjectConnection() private readonly connection: Connection,
@@ -99,6 +102,11 @@ export class AuthService {
     await this.usersService.updateRefreshToken(user.id, newRefreshTokenHash, newRefreshTokenExpiresAt);
 
     return { accessToken, refreshToken: newRefreshToken, userId: user.id };
+  }
+
+  async logout(userId: string, dto: LogoutDto) {
+    await this.devicesService.removeNotification(userId, dto.macAddress);
+    return { success: true };
   }
 
   private generateRefreshToken(): string {
