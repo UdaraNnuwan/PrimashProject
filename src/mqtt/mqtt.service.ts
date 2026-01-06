@@ -1,10 +1,11 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { connect, MqttClient } from 'mqtt';
-import { DevicesService } from '../devices/devices.service';
+import { NodeDevicesService } from '../node-devices/node-devices.service';
 import { PushService } from '../push/push.service';
 
 interface MqttPayload {
+  nodeDeviceId?: string;
   macAddress?: string;
   title?: string;
   body?: string;
@@ -18,7 +19,7 @@ export class MqttService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly config: ConfigService,
-    private readonly devicesService: DevicesService,
+    private readonly nodeDevicesService: NodeDevicesService,
     private readonly pushService: PushService,
   ) {}
 
@@ -69,27 +70,28 @@ export class MqttService implements OnModuleInit, OnModuleDestroy {
     }
 
     const match = topic.match(/^device\/([^/]+)\/events$/);
-    const macAddress = payload.macAddress || match?.[1];
+    const nodeDeviceId = match?.[1] || payload.nodeDeviceId;
 
-    if (!macAddress) {
+    if (!nodeDeviceId) {
       return;
     }
 
-    const found = await this.devicesService.findNotificationByMacAddress(macAddress);
-    if (!found) {
-      this.logger.warn(`Unknown macAddress: ${macAddress}`);
+    const notifications = await this.nodeDevicesService.getLinkedNotifications(nodeDeviceId);
+    if (notifications.length === 0) {
+      this.logger.warn(`No linked mobile devices for nodeDeviceId ${nodeDeviceId}`);
       return;
     }
 
-    if (!found.notification.pushToken) {
-      this.logger.warn(`No push token for macAddress ${macAddress}`);
-      return;
-    }
-
-    await this.pushService.sendPush(found.notification.pushToken, {
-      title: payload.title || 'Device Event',
-      body: payload.body || 'New device event received',
-      data: payload.data,
-    });
+    await Promise.all(
+      notifications
+        .filter((entry) => entry.pushToken)
+        .map((entry) =>
+          this.pushService.sendPush(entry.pushToken as string, {
+            title: payload.title || 'Device Event',
+            body: payload.body || 'New device event received',
+            data: payload.data,
+          }),
+        ),
+    );
   }
 }

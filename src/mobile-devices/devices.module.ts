@@ -2,12 +2,12 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { DevicesController } from './devices.controller';
 import { DevicesService } from './devices.service';
-import { Device, DeviceSchema } from './device.schema';
+import { MobileDevice, MobileDeviceSchema } from './device.schema';
 
 @Module({
-  imports: [MongooseModule.forFeature([{ name: Device.name, schema: DeviceSchema }])],
+  imports: [MongooseModule.forFeature([{ name: MobileDevice.name, schema: MobileDeviceSchema }])],
   controllers: [DevicesController],
   providers: [DevicesService],
   exports: [DevicesService, MongooseModule],
 })
-export class DevicesModule {}
+export class MobileDevicesModule {}

@@ -2,10 +2,10 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
 import { User } from '../users/user.schema';
 
-export type DeviceDocument = Device & Document;
+export type MobileDeviceDocument = MobileDevice & Document;
 
-@Schema({ timestamps: { createdAt: true, updatedAt: false } })
-export class Device {
+@Schema({ collection: 'mobileDevices', timestamps: { createdAt: true, updatedAt: false } })
+export class MobileDevice {
   @Prop({ type: Types.ObjectId, ref: User.name, required: true, index: true, unique: true })
   userId!: Types.ObjectId;
 
@@ -24,4 +24,4 @@ export class Device {
   createdAt!: Date;
 }
 
-export const DeviceSchema = SchemaFactory.createForClass(Device);
+export const MobileDeviceSchema = SchemaFactory.createForClass(MobileDevice);

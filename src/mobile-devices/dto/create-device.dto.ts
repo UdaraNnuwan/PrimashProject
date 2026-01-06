@@ -10,6 +10,6 @@ export class CreateDeviceDto {
   macAddress!: string;
 
   @IsString()
-  @IsNotEmpty()
-  pushToken!: string;
+  @IsOptional()
+  pushToken?: string;
 }

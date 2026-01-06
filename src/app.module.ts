@@ -3,7 +3,8 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
-import { DevicesModule } from './devices/devices.module';
+import { MobileDevicesModule } from './mobile-devices/devices.module';
+import { NodeDevicesModule } from './node-devices/node-devices.module';
 import { MqttModule } from './mqtt/mqtt.module';
 import { PushModule } from './push/push.module';
 
@@ -20,7 +21,8 @@ import { PushModule } from './push/push.module';
     }),
     AuthModule,
     UsersModule,
-    DevicesModule,
+    MobileDevicesModule,
+    NodeDevicesModule,
     PushModule,
     MqttModule,
   ],
