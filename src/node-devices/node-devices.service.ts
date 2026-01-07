@@ -1,9 +1,8 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { MobileDevice, MobileDeviceDocument } from '../mobile-devices/device.schema';
 import { CreateNodeDeviceDto } from './dto/create-node-device.dto';
-import { LinkNodeDeviceDto } from './dto/link-node-device.dto';
 import { NodeDevice, NodeDeviceDocument } from './node-device.schema';
 
 export interface LinkedNotification {
@@ -19,13 +18,28 @@ export class NodeDevicesService {
   ) {}
 
   async createNodeDevice(dto: CreateNodeDeviceDto): Promise<NodeDeviceDocument> {
+    const inputIds = dto.userIds
+      ? Array.isArray(dto.userIds)
+        ? dto.userIds
+        : [dto.userIds]
+      : dto.userId
+        ? [dto.userId]
+        : [];
+    const normalizedUserIds = [...new Set(inputIds.map((id) => id.toString()))];
+
     const existing = await this.nodeDeviceModel.findOne({ nodeDeviceId: dto.nodeDeviceId }).exec();
     if (existing) {
-      throw new ConflictException('nodeDeviceId already registered');
+      await this.nodeDeviceModel
+        .updateOne(
+          { _id: existing._id },
+          { $addToSet: { userIds: { $each: normalizedUserIds } } },
+        )
+        .exec();
+      return (await this.nodeDeviceModel.findById(existing._id).exec()) as NodeDeviceDocument;
     }
 
     const created = new this.nodeDeviceModel({
-      userId: dto.userId,
+      userIds: normalizedUserIds,
       nodeDeviceId: dto.nodeDeviceId,
     });
 
@@ -39,46 +53,43 @@ export class NodeDevicesService {
     }
   }
 
-  async linkNodeToMobile(dto: LinkNodeDeviceDto): Promise<void> {
-    const nodeDevice = await this.nodeDeviceModel.findOne({ nodeDeviceId: dto.nodeDeviceId }).exec();
-    if (!nodeDevice) {
-      throw new NotFoundException('Node device not found');
-    }
-
-    if (nodeDevice.userId.toString() !== dto.userId) {
-      throw new ConflictException('Node device belongs to another user');
-    }
-
-    const normalizedMac = dto.macAddress.toLowerCase();
-    const mobile = await this.mobileDeviceModel
-      .findOne({ userId: dto.userId, 'notification.macAddress': normalizedMac })
-      .exec();
-
-    if (!mobile) {
-      throw new NotFoundException('Mobile device not found');
-    }
-
-    await this.nodeDeviceModel
-      .updateOne({ _id: nodeDevice._id }, { $addToSet: { macAddresses: normalizedMac } })
-      .exec();
-  }
-
   async getLinkedNotifications(nodeDeviceId: string): Promise<LinkedNotification[]> {
     const nodeDevice = await this.nodeDeviceModel.findOne({ nodeDeviceId }).exec();
     if (!nodeDevice) {
       return [];
     }
 
-    const device = await this.mobileDeviceModel.findOne({ userId: nodeDevice.userId }).exec();
-    if (!device) {
+    const devices = await this.mobileDeviceModel.find({ userId: { $in: nodeDevice.userIds } }).exec();
+    if (devices.length === 0) {
       return [];
     }
 
-    const allowedMacs = new Set(nodeDevice.macAddresses.map((mac) => mac.toLowerCase()));
-    return device.notification.filter((entry) => allowedMacs.has(entry.macAddress));
+    const combined = devices.flatMap((device) => device.notification);
+    const seen = new Set<string>();
+    const deduped: LinkedNotification[] = [];
+    for (const entry of combined) {
+      const key = `${entry.macAddress}:${entry.pushToken || ''}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        deduped.push(entry);
+      }
+    }
+    return deduped;
   }
 
   async listByUser(userId: Types.ObjectId | string): Promise<NodeDeviceDocument[]> {
-    return this.nodeDeviceModel.find({ userId }).exec();
+    return this.nodeDeviceModel.find({ userIds: userId }).exec();
+  }
+
+  async listAll(): Promise<NodeDeviceDocument[]> {
+    return this.nodeDeviceModel.find({}).exec();
+  }
+
+  async getUserIdsForNodeDevice(nodeDeviceId: string): Promise<Types.ObjectId[]> {
+    const nodeDevice = await this.nodeDeviceModel.findOne({ nodeDeviceId }).exec();
+    if (!nodeDevice) {
+      return [];
+    }
+    return nodeDevice.userIds ?? [];
   }
 }

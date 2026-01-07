@@ -1,12 +1,27 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { CreateDeviceDto } from './dto/create-device.dto';
 import { MobileDevice, MobileDeviceDocument } from './device.schema';
 
 @Injectable()
-export class DevicesService {
+export class DevicesService implements OnModuleInit {
+  private readonly logger = new Logger(DevicesService.name);
+
   constructor(@InjectModel(MobileDevice.name) private readonly deviceModel: Model<MobileDeviceDocument>) {}
+
+  async onModuleInit() {
+    try {
+      await this.deviceModel.collection.dropIndex('macAddress_1');
+      this.logger.log('Dropped legacy macAddress_1 index on mobileDevices');
+    } catch (error: any) {
+      const message = typeof error?.message === 'string' ? error.message : '';
+      if (error?.codeName === 'IndexNotFound' || message.includes('index not found')) {
+        return;
+      }
+      this.logger.warn('Failed to drop legacy macAddress_1 index on mobileDevices');
+    }
+  }
 
   async addNotification(dto: CreateDeviceDto): Promise<MobileDeviceDocument> {
     const normalizedMac = dto.macAddress.toLowerCase();
