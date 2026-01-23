@@ -23,7 +23,8 @@ export class NodeDevicesController {
   @UseGuards(JwtAuthGuard)
   @Get()
   async list(@Req() req: Request) {
-    const nodeDevices = await this.nodeDevicesService.listAll();
+    const userId = (req.user as { userId: string }).userId;
+    const nodeDevices = await this.nodeDevicesService.listByUser(userId);
     return nodeDevices.map((device) => ({
       _id: device.id,
       userIds: device.userIds,
