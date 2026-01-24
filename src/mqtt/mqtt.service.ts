@@ -117,7 +117,7 @@ export class MqttService implements OnModuleInit, OnModuleDestroy {
       pushTargets.map((target) => target.pushToken),
       {
         title: payload.title || 'Device Event',
-        body: payload.body || 'New device event received',
+        body: `${nodeDeviceId}-${payload.body}` || 'New device event received',
         data: payload.nodeDeviceId ? { nodeDeviceId: String(payload.nodeDeviceId) } : undefined,
       },
     );
