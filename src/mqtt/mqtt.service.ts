@@ -6,7 +6,7 @@ import { NodeDevicesService } from '../node-devices/node-devices.service';
 import { PushService } from '../push/push.service';
 
 interface MqttPayload {
-  nodeDeviceId?: string;
+  nodeDeviceId?: string | number;
   title?: string;
   body?: string;
   data?: Record<string, string>;
@@ -49,7 +49,9 @@ export class MqttService implements OnModuleInit, OnModuleDestroy {
     this.client.on('message', (topic, message) => {
       console.log('MQTT message received on topic:', message.toString());
       this.handleMessage(topic.toString(), message.toString()).catch((error) => {
-        this.logger.error('Failed to handle MQTT message', error as Error);
+        const messageText = error instanceof Error ? error.message : String(error);
+        const stack = error instanceof Error ? error.stack : undefined;
+        this.logger.error(`Failed to handle MQTT message: ${messageText}`, stack);
       });
     });
 
@@ -71,7 +73,10 @@ export class MqttService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    const nodeDeviceId = payload.nodeDeviceId;
+    const nodeDeviceId =
+      payload.nodeDeviceId === undefined || payload.nodeDeviceId === null
+        ? undefined
+        : String(payload.nodeDeviceId);
 
     if (!nodeDeviceId) {
       return;
@@ -83,27 +88,38 @@ export class MqttService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    const devices = await Promise.all(userIds.map((userId) => this.devicesService.listByUser(userId)));
-    const notifications = devices
-      .filter((device) => device)
-      .flatMap((device) => (device ? device.notification : []));
+    const devicesByUser = await Promise.all(
+      userIds.map(async (userId) => ({
+        userId,
+        device: await this.devicesService.listByUser(userId),
+      })),
+    );
+    const pushTargets = devicesByUser.flatMap(({ userId, device }) =>
+      (device?.notification ?? [])
+        .filter((entry) => entry.pushToken)
+        .map((entry) => ({
+          userId,
+          macAddress: entry.macAddress,
+          pushToken: entry.pushToken as string,
+        })),
+    );
 
-    if (notifications.length === 0) {
+    if (pushTargets.length === 0) {
       this.logger.warn(`No mobile device notifications for nodeDeviceId ${nodeDeviceId}`);
       return;
     }
 
-    await Promise.all(
-      notifications
-        .filter((entry) => entry.pushToken)
-        .map((entry) => {
-          console.log('Sending push to', entry.macAddress);
-          return this.pushService.sendPush(entry.pushToken as string, {
-            title: payload.title || 'Device Event', 
-            body: payload.body || 'New device event received',
-            data: payload.data,
-          });
-        }),
+    pushTargets.forEach((target) => {
+      this.logger.log(`Push token for user ${target.userId}: ${target.pushToken}`);
+    });
+
+    await this.pushService.sendMulticast(
+      pushTargets.map((target) => target.pushToken),
+      {
+        title: payload.title || 'Device Event',
+        body: payload.body || 'New device event received',
+        data: payload.nodeDeviceId ? { nodeDeviceId: String(payload.nodeDeviceId) } : undefined,
+      },
     );
   }
 }
