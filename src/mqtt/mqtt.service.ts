@@ -4,6 +4,7 @@ import { connect, MqttClient } from 'mqtt';
 import { DevicesService } from '../mobile-devices/devices.service';
 import { NodeDevicesService } from '../node-devices/node-devices.service';
 import { PushService } from '../push/push.service';
+import { CreatePushLogEntry, PushLogsService } from '../push-logs/push-logs.service';
 
 interface MqttPayload {
   nodeDeviceId?: string | number;
@@ -22,6 +23,7 @@ export class MqttService implements OnModuleInit, OnModuleDestroy {
     private readonly devicesService: DevicesService,
     private readonly nodeDevicesService: NodeDevicesService,
     private readonly pushService: PushService,
+    private readonly pushLogsService: PushLogsService,
   ) {}
 
   onModuleInit() {
@@ -113,13 +115,56 @@ export class MqttService implements OnModuleInit, OnModuleDestroy {
       this.logger.log(`Push token for user ${target.userId}: ${target.pushToken}`);
     });
 
-    await this.pushService.sendMulticast(
-      pushTargets.map((target) => target.pushToken),
-      {
-        title: payload.title || 'Device Event',
-        body: `${nodeDeviceId}-${payload.body}` || 'New device event received',
-        data: payload.nodeDeviceId ? { nodeDeviceId: String(payload.nodeDeviceId) } : undefined,
-      },
-    );
+    const messagePayload = {
+      title: payload.title || 'Device Event',
+      body: `${nodeDeviceId}-${payload.body}` || 'New device event received',
+      data: payload.nodeDeviceId ? { nodeDeviceId: String(payload.nodeDeviceId) } : undefined,
+    };
+
+    let response: any;
+    try {
+      response = await this.pushService.sendMulticast(
+        pushTargets.map((target) => target.pushToken),
+        messagePayload,
+      );
+    } catch (error) {
+      response = (error as any)?.response;
+      await this.logPushResults(pushTargets, messagePayload, nodeDeviceId, response, error);
+      throw error;
+    }
+
+    await this.logPushResults(pushTargets, messagePayload, nodeDeviceId, response);
+  }
+
+  private async logPushResults(
+    pushTargets: { userId: any; macAddress: string; pushToken: string }[],
+    messagePayload: { title: string; body: string; data?: Record<string, string> },
+    nodeDeviceId: string,
+    response?: { responses?: { success: boolean; error?: { code?: string; message?: string } }[] },
+    error?: unknown,
+  ) {
+    const responses = response?.responses ?? [];
+    const logs: CreatePushLogEntry[] = pushTargets.map((target, idx) => {
+      const entry = responses[idx];
+      const status: CreatePushLogEntry['status'] = entry
+        ? entry.success
+          ? 'success'
+          : 'failure'
+        : 'skipped';
+      const errorCode = entry?.error?.code;
+      const errorMessage = entry?.error?.message || (error ? String(error) : undefined);
+      return {
+        userId: target.userId,
+        mobileUuid: target.macAddress,
+        pushToken: target.pushToken,
+        status,
+        message: messagePayload,
+        nodeDeviceId,
+        errorCode,
+        errorMessage,
+      };
+    });
+
+    await this.pushLogsService.createMany(logs);
   }
 }
