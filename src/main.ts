@@ -15,7 +15,7 @@ async function bootstrap() {
     }),
   );
 
-  const port = process.env.PORT ? Number(process.env.PORT) : 3000;
+  const port = process.env.APP_PORT ? Number(process.env.APP_PORT) : 3000;
   await app.listen(port);
 }
 
